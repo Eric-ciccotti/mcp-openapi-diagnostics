@@ -1,0 +1,16 @@
+{
+  "name": "mcp-openapi-diagnostics",
+  "version": "1.1.0",
+  "description": "Simple, zero-dependency TypeScript MCP helper: hides secrets/emails in logs before sending them to an AI, checks Swagger/OpenAPI files, and pings public API URLs.",
+  "type": "module",
+  "scripts": {
+    "demo": "node --experimental-strip-types src/demo.ts",
+    "test": "node --test tests/diagnostics.test.mjs",
+    "start": "node --experimental-strip-types src/server.ts"
+  },
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "license": "MIT",
+  "author": "Eric Ciccotti"
+}
