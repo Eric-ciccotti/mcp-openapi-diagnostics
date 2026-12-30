@@ -2,19 +2,29 @@
 /**
  * MCP "USB Plug" Wrapper (stdio JSON-RPC 2.0)
  *
- * How MCP works in 3 steps:
+ * How MCP works in 3 simple steps:
  *   1. The AI app (Claude Desktop, Cursor, etc.) launches this script and sends 1 JSON line per request.
- *   2. When the AI asks "tools/list", we send back the list of our 3 functions.
+ *   2. When the AI asks "tools/list", we return the list of our 3 functions.
  *   3. When the AI asks "tools/call", we run the requested function from diagnostics.ts and print the JSON result.
  */
 import * as readline from "node:readline";
 import { inspectOpenApiSpec, isSafePublicUrl, redactLogSnippet } from "./diagnostics.ts";
 
-interface JsonRpcRequest {
+interface ToolCallParams {
+  name?: string;
+  arguments?: {
+    logText?: string;
+    specJson?: string;
+    url?: string;
+    method?: string;
+  };
+}
+
+interface McpMessage {
   jsonrpc: "2.0";
   id?: string | number | null;
   method: string;
-  params?: Record<string, unknown>;
+  params?: ToolCallParams;
 }
 
 const TOOLS = [
@@ -50,25 +60,31 @@ const TOOLS = [
   },
 ];
 
-function reply(payload: Record<string, unknown>): void {
-  process.stdout.write(`${JSON.stringify(payload)}\n`);
+function sendJsonLine(payload: object): void {
+  process.stdout.write(JSON.stringify(payload) + "\n");
 }
 
-async function runTool(name: string, args: Record<string, unknown>): Promise<unknown> {
+async function runTool(name: string, args: NonNullable<ToolCallParams["arguments"]>): Promise<object> {
   if (name === "redact_log_snippet") {
-    return redactLogSnippet(String(args.logText ?? ""));
+    return redactLogSnippet(args.logText || "");
   }
+
   if (name === "inspect_openapi_spec") {
-    return inspectOpenApiSpec(String(args.specJson ?? "{}"));
+    return inspectOpenApiSpec(args.specJson || "{}");
   }
+
   if (name === "probe_http_endpoint") {
-    const check = isSafePublicUrl(String(args.url ?? ""));
+    const check = isSafePublicUrl(args.url || "");
     if (!check.ok || !check.parsed) {
-      throw new Error(check.reason ?? "Blocked URL");
+      throw new Error(check.reason || "Blocked URL");
     }
     const method = args.method === "GET" ? "GET" : "HEAD";
     const started = performance.now();
-    const res = await fetch(check.parsed, { method, redirect: "manual", signal: AbortSignal.timeout(8000) });
+    const res = await fetch(check.parsed, {
+      method,
+      redirect: "manual",
+      signal: AbortSignal.timeout(8000),
+    });
     return {
       status: res.status,
       ok: res.ok,
@@ -76,26 +92,32 @@ async function runTool(name: string, args: Record<string, unknown>): Promise<unk
       contentType: res.headers.get("content-type"),
     };
   }
-  throw new Error(`Unknown tool: ${name}`);
+
+  throw new Error("Unknown tool: " + name);
 }
 
 // Listen line-by-line to requests sent by the AI assistant
 const rl = readline.createInterface({ input: process.stdin, terminal: false });
+
 rl.on("line", async (line) => {
   if (!line.trim()) return;
-  let req: JsonRpcRequest;
+
+  let req: McpMessage;
   try {
-    req = JSON.parse(line) as JsonRpcRequest;
+    req = JSON.parse(line);
   } catch {
     return;
   }
+
   if (req.method === "notifications/initialized") return;
+
+  const id = req.id === undefined ? null : req.id;
 
   try {
     if (req.method === "initialize") {
-      reply({
+      sendJsonLine({
         jsonrpc: "2.0",
-        id: req.id ?? null,
+        id,
         result: {
           protocolVersion: "2024-11-05",
           capabilities: { tools: {} },
@@ -103,23 +125,21 @@ rl.on("line", async (line) => {
         },
       });
     } else if (req.method === "tools/list") {
-      reply({ jsonrpc: "2.0", id: req.id ?? null, result: { tools: TOOLS } });
+      sendJsonLine({ jsonrpc: "2.0", id, result: { tools: TOOLS } });
     } else if (req.method === "tools/call") {
-      const params = (req.params ?? {}) as { name?: string; arguments?: Record<string, unknown> };
-      const output = await runTool(String(params.name ?? ""), params.arguments ?? {});
-      reply({
+      const toolName = (req.params && req.params.name) || "";
+      const toolArgs = (req.params && req.params.arguments) || {};
+      const output = await runTool(toolName, toolArgs);
+      sendJsonLine({
         jsonrpc: "2.0",
-        id: req.id ?? null,
+        id,
         result: { content: [{ type: "text", text: JSON.stringify(output, null, 2) }] },
       });
     } else if (req.id !== undefined) {
-      reply({ jsonrpc: "2.0", id: req.id, error: { code: -32601, message: `Unknown method: ${req.method}` } });
+      sendJsonLine({ jsonrpc: "2.0", id: req.id, error: { code: -32601, message: "Unknown method: " + req.method } });
     }
   } catch (err) {
-    reply({
-      jsonrpc: "2.0",
-      id: req.id ?? null,
-      error: { code: -32000, message: err instanceof Error ? err.message : "Tool execution failed" },
-    });
+    const msg = err instanceof Error ? err.message : "Tool execution failed";
+    sendJsonLine({ jsonrpc: "2.0", id, error: { code: -32000, message: msg } });
   }
 });

@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenAPI &amp; Log Diagnostics — Live Test</title>
+  <style>
+    :root {
+      --ink: #111827;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --bg: #f9fafb;
+      --card: #ffffff;
+      --blue: #1d4ed8;
+      --green: #15803d;
+      --amber: #b45309;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding: 28px 16px;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 780px; margin: 0 auto; }
+    header { margin-bottom: 18px; }
+    h1 { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+    .sub { font-size: 13px; color: var(--muted); }
+    .sub a { color: var(--blue); text-decoration: none; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      padding: 7px 13px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--ink);
+      cursor: pointer;
+      font-weight: 500;
+    }
+    button.primary { background: var(--blue); color: #fff; border-color: var(--blue); font-weight: 600; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 18px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    input[type="text"], textarea {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      width: 100%;
+      color: var(--ink);
+      background: #fff;
+    }
+    .row input[type="text"] { flex: 1; min-width: 240px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .stat { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; background: var(--bg); }
+    .stat-label { font-size: 11.5px; color: var(--muted); }
+    .stat-val { font-size: 14px; font-weight: 700; margin-top: 2px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .routes { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+    .route {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 11px;
+      border-bottom: 1px solid var(--line);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }
+    .route:last-child { border-bottom: none; }
+    .method { font-weight: 700; font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #eff6ff; color: var(--blue); }
+    .opid { color: var(--muted); font-size: 11.5px; }
+    .ok { color: var(--green); }
+    .warn { color: var(--amber); }
+    pre {
+      margin-top: 12px;
+      padding: 11px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .hidden { display: none; }
+    .note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>mcp-openapi-diagnostics — Live Inspector</h1>
+      <div class="sub">
+        Browser version of the plain TypeScript functions in
+        <a href="https://github.com/Eric-ciccotti/mcp-openapi-diagnostics" target="_blank" rel="noopener">github.com/Eric-ciccotti/mcp-openapi-diagnostics</a>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button id="btn-tab-api" class="primary" onclick="showTab('api')">1. Check OpenAPI / Swagger URL</button>
+      <button id="btn-tab-log" onclick="showTab('log')">2. Scrub Secrets from Logs</button>
+    </div>
+
+    <!-- TAB 1: OPENAPI -->
+    <div id="tab-api" class="card">
+      <div class="row">
+        <input id="api-url" type="text" value="https://docs.api.memo.bank/source.json" placeholder="https://.../openapi.json" />
+        <button class="primary" onclick="checkUrl()">Inspect JSON</button>
+        <button onclick="loadBrokenSample()">Sample with missing IDs</button>
+      </div>
+
+      <div id="status-msg" class="note" style="margin-bottom:10px;"></div>
+      <div id="stats-grid" class="stats"></div>
+      <div id="routes-box" class="routes"></div>
+    </div>
+
+    <!-- TAB 2: LOG SCRUBBER -->
+    <div id="tab-log" class="card hidden">
+      <p class="sub" style="margin-bottom:10px;">
+        Masks emails, Bearer tokens, API keys, and JWTs locally in your browser before pasting an error log into an AI tool:
+      </p>
+      <textarea id="log-input" rows="3">[2026-12-30 14:22:09] POST /v2/collections 401 Unauthorized - user=cfo@acme-corp.fr - Authorization: Bearer secret_live_token_987654321xyz</textarea>
+      <div style="margin-top:10px; display:flex; align-items:center; justify-content:space-between;">
+        <button class="primary" onclick="runRedact()">Scrub secrets</button>
+        <span id="redact-badge" class="sub ok" style="font-weight:600;"></span>
+      </div>
+      <pre id="log-output"></pre>
+    </div>
+  </div>
+
+  <script>
+    const HTTP_METHODS = ["get", "post", "put", "patch", "delete", "options", "head"];
+
+    function showTab(name) {
+      const isApi = name === "api";
+      document.getElementById("tab-api").classList.toggle("hidden", !isApi);
+      document.getElementById("tab-log").classList.toggle("hidden", isApi);
+      document.getElementById("btn-tab-api").className = isApi ? "primary" : "";
+      document.getElementById("btn-tab-log").className = !isApi ? "primary" : "";
+      if (!isApi) runRedact();
+    }
+
+    function inspectSpecObject(spec, sourceLabel) {
+      const paths = spec.paths || {};
+      let operationCount = 0;
+      const missing = [];
+      const preview = [];
+
+      for (const route of Object.keys(paths)) {
+        const methodsOnRoute = paths[route] || {};
+        for (const method of Object.keys(methodsOnRoute)) {
+          if (!HTTP_METHODS.includes(method.toLowerCase())) continue;
+          operationCount++;
+          const details = methodsOnRoute[method] || {};
+          if (!details.operationId) {
+            missing.push(method.toUpperCase() + " " + route);
+          }
+          if (preview.length < 10) {
+            preview.push({
+              method: method.toUpperCase(),
+              route: route,
+              opId: details.operationId || "MISSING operationId"
+            });
+          }
+        }
+      }
+
+      const title = (spec.info && spec.info.title) || "Untitled API";
+      const version = (spec.info && spec.info.version) || "";
+      const oaVersion = spec.openapi || spec.swagger || "unknown";
+      const clean = missing.length === 0;
+
+      document.getElementById("status-msg").textContent = "Source: " + sourceLabel;
+      document.getElementById("stats-grid").innerHTML =
+        '<div class="stat"><div class="stat-label">API</div><div class="stat-val">' + escapeHtml(title + (version ? " v" + version : "")) + '</div></div>' +
+        '<div class="stat"><div class="stat-label">OpenAPI version</div><div class="stat-val">' + escapeHtml(oaVersion) + '</div></div>' +
+        '<div class="stat"><div class="stat-label">Routes / Actions</div><div class="stat-val">' + Object.keys(paths).length + " routes · " + operationCount + ' ops</div></div>' +
+        '<div class="stat"><div class="stat-label">Missing operationId</div><div class="stat-val ' + (clean ? "ok" : "warn") + '">' + (clean ? "0 (clean)" : missing.length + " missing") + '</div></div>';
+
+      document.getElementById("routes-box").innerHTML = preview.map(function (r) {
+        const isMissing = r.opId === "MISSING operationId";
+        return '<div class="route">' +
+          '<div><span class="method">' + escapeHtml(r.method) + '</span> ' + escapeHtml(r.route) + '</div>' +
+          '<div class="opid ' + (isMissing ? "warn" : "") + '">' + escapeHtml(r.opId) + '</div>' +
+        '</div>';
+      }).join("");
+    }
+
+    async function checkUrl() {
+      const url = document.getElementById("api-url").value.trim();
+      if (!url) return;
+      document.getElementById("status-msg").textContent = "Fetching " + url + " ...";
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const spec = await res.json();
+        inspectSpecObject(spec, url + " (fetched live)");
+      } catch (err) {
+        document.getElementById("status-msg").textContent =
+          "Could not fetch URL directly from browser (CORS or network): " + err.message;
+      }
+    }
+
+    function loadBrokenSample() {
+      const sample = {
+        openapi: "3.0.3",
+        info: { title: "Sample Client API", version: "1.1" },
+        paths: {
+          "/v1/customers": { get: { operationId: "listCustomers" } },
+          "/v1/webhooks/retry": { post: {} },
+          "/v1/tokens/{id}": { delete: {} }
+        }
+      };
+      inspectSpecObject(sample, "Built-in sample with 2 missing operationIds");
+    }
+
+    function runRedact() {
+      let text = document.getElementById("log-input").value;
+      let count = 0;
+      text = text.replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, function () { count++; return "[REDACTED_JWT]"; });
+      text = text.replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]{12,}/gi, function (_m, p) { count++; return p + "[REDACTED_TOKEN]"; });
+      text = text.replace(/\b(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b/g, function () { count++; return "[REDACTED_API_KEY]"; });
+      text = text.replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, function () { count++; return "[REDACTED_EMAIL]"; });
+      document.getElementById("redact-badge").textContent = count + " secret(s) masked";
+      document.getElementById("log-output").textContent = text;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    // Read ?url=... query parameter if provided
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("url")) {
+      document.getElementById("api-url").value = params.get("url");
+    }
+    checkUrl();
+  </script>
+</body>
+</html>

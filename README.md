@@ -43,7 +43,15 @@ Ask your AI: *"Check if `https://api.github.com` is responding."*
 
 ---
 
-### Try it yourself in 10 seconds (no AI setup needed)
+### Try it live in 1 click in your browser (zero install)
+
+👉 **Live Inspector:** https://eric-ciccotti.github.io/mcp-openapi-diagnostics/
+
+*(You can also pass any CORS-enabled OpenAPI JSON URL directly via `?url=https://...`)*
+
+---
+
+### Or run it locally in 10 seconds (no AI setup needed)
 
 Requires **Node.js 22.6+** (which runs TypeScript directly with zero install step):
 
