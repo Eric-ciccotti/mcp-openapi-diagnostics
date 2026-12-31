@@ -2,7 +2,7 @@
 
 ### What is this, in plain English?
 
-> **Transparency note:** Built using AI coding agents (`AGENTS.md` guardrails) and verified with Node's built-in unit test runner (`node:test`) to automate a real everyday debugging step.
+> **Note:** Small personal Node.js / MCP helper script prototyped with AI coding agents (Gemini / Claude) and checked with `node:test` — not a commercial product, just a lightweight side utility to strip secrets from logs and sanity-check OpenAPI files.
 
 When developers try to fix a software bug, they often copy-paste an error log into an AI assistant (like Claude or Cursor) to ask for help.
 
